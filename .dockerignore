@@ -1,0 +1,47 @@
+# Git files
+.git
+.gitignore
+
+# IDE files
+.idea
+.vscode
+*.swp
+*.swo
+
+# Environment files
+.env
+.env.example
+
+# Documentation
+*.md
+SETUP_GUIDE.md
+README.md
+
+# Binary files
+finance-analyzer
+finance-app
+
+# Build artifacts
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Test files
+*_test.go
+*.test
+
+# Temporary files
+*.tmp
+*.log
+.DS_Store
+
+# Docker files
+Dockerfile
+.dockerignore
+docker-compose.yml
+
+# Other
+api-contract.yaml
+app.txt
+.claude

@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Бюджет - Финансовый Анализатор</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-logo">💰 Финансы</div>
+            <nav>
+                <ul class="sidebar-nav">
+                    <li><a href="/"><span class="icon">📊</span> Главная</a></li>
+                    <li><a href="/transactions"><span class="icon">💳</span> Транзакции</a></li>
+                    <li><a href="/budget" class="active"><span class="icon">📝</span> Бюджет</a></li>
+                    <li><a href="/ai"><span class="icon">🤖</span> AI Помощник</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <header class="page-header">
+                <h1 class="page-title">Бюджет</h1>
+                <p class="page-subtitle">Планирование расходов и доходов</p>
+            </header>
+
+            <!-- Month Selector and To Be Budgeted -->
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
+                    <div style="display: flex; align-items: center; gap: 16px;">
+                        <button class="btn btn-secondary" onclick="changeMonth(-1)">←</button>
+                        <h2 id="currentMonth" style="font-size: 20px; font-weight: 600; min-width: 150px; text-align: center;"></h2>
+                        <button class="btn btn-secondary" onclick="changeMonth(1)">→</button>
+                    </div>
+                    <div>
+                        <div style="text-align: right;">
+                            <div style="font-size: 14px; color: var(--text-secondary); margin-bottom: 4px;">Доступно для распределения</div>
+                            <div id="toBeBudgeted" style="font-size: 28px; font-weight: 700; color: var(--primary);">₽0.00</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Budget Table -->
+            <div class="card">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Категория</th>
+                            <th class="text-right">Запланировано</th>
+                            <th class="text-right">Потрачено</th>
+                            <th class="text-right">Осталось</th>
+                            <th style="width: 200px;">Прогресс</th>
+                            <th style="width: 100px;"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="budgetTableBody">
+                        <tr>
+                            <td colspan="6" style="text-align: center; padding: 40px; color: var(--text-secondary);">
+                                Загрузка бюджетов...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </main>
+    </div>
+
+    <!-- Edit Budget Modal -->
+    <div id="budgetModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title">Установить бюджет</h2>
+                <button class="modal-close" onclick="closeModal('budgetModal')">&times;</button>
+            </div>
+            <form id="budgetForm" onsubmit="saveBudget(event)">
+                <input type="hidden" id="budgetCategoryId">
+                <div class="form-group">
+                    <label class="form-label" id="budgetCategoryName">Категория</label>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Сумма бюджета</label>
+                    <input type="number" step="0.01" class="form-input" id="budgetAmount" required placeholder="0.00">
+                </div>
+                <div style="display: flex; gap: 12px; margin-top: 24px;">
+                    <button type="submit" class="btn btn-primary" style="flex: 1;">Сохранить</button>
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('budgetModal')">Отмена</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        let currentMonth = new Date();
+        let categories = [];
+
+        document.addEventListener('DOMContentLoaded', function() {
+            loadCategories();
+            updateMonthDisplay();
+        });
+
+        async function loadCategories() {
+            try {
+                const response = await fetch('/api/categories?type=expense');
+                categories = await response.json();
+                loadBudgets();
+            } catch (error) {
+                console.error('Error loading categories:', error);
+            }
+        }
+
+        async function loadBudgets() {
+            const monthStr = formatMonthForAPI(currentMonth);
+
+            try {
+                const budgetsResponse = await fetch(`/api/budgets?month=${monthStr}`);
+                const budgets = await budgetsResponse.json();
+
+                const tbbResponse = await fetch(`/api/budgets/to-be-budgeted?month=${monthStr}`);
+                const tbbData = await tbbResponse.json();
+
+                document.getElementById('toBeBudgeted').textContent = formatCurrency(tbbData.to_be_budgeted);
+
+                const budgetMap = {};
+                budgets.forEach(b => {
+                    budgetMap[b.category_id] = b;
+                });
+
+                const tbody = document.getElementById('budgetTableBody');
+
+                if (categories.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px; color: var(--text-secondary);">Категории расходов не найдены</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = categories.map(category => {
+                    const budget = budgetMap[category.id] || {
+                        allocated: 0,
+                        spent: 0,
+                        available: 0
+                    };
+
+                    const percentage = budget.allocated > 0 ? (budget.spent / budget.allocated) * 100 : 0;
+                    const progressClass = percentage >= 100 ? 'danger' : (percentage >= 80 ? 'warning' : '');
+
+                    return `
+                        <tr>
+                            <td>
+                                <div style="display: flex; align-items: center; gap: 12px;">
+                                    <span style="font-size: 20px;">${category.icon}</span>
+                                    <span style="font-weight: 500;">${category.name}</span>
+                                </div>
+                            </td>
+                            <td class="text-right">${formatCurrency(budget.allocated)}</td>
+                            <td class="text-right" style="color: var(--error);">${formatCurrency(budget.spent)}</td>
+                            <td class="text-right" style="color: ${budget.available >= 0 ? 'var(--success)' : 'var(--error)'}; font-weight: 600;">
+                                ${formatCurrency(budget.available)}
+                            </td>
+                            <td>
+                                <div class="budget-progress">
+                                    <div class="progress-bar">
+                                        <div class="progress-fill ${progressClass}" style="width: ${Math.min(percentage, 100)}%;"></div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="text-center">
+                                <button class="btn btn-secondary" style="padding: 8px 16px; font-size: 14px;" onclick="editBudget(${category.id}, '${category.name}', ${budget.allocated})">
+                                    Изменить
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+
+            } catch (error) {
+                console.error('Error loading budgets:', error);
+                const tbody = document.getElementById('budgetTableBody');
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px; color: var(--error);">Не удалось загрузить бюджеты</td></tr>';
+            }
+        }
+
+        function changeMonth(delta) {
+            currentMonth.setMonth(currentMonth.getMonth() + delta);
+            updateMonthDisplay();
+            loadBudgets();
+        }
+
+        function updateMonthDisplay() {
+            const monthName = currentMonth.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
+            document.getElementById('currentMonth').textContent = monthName.charAt(0).toUpperCase() + monthName.slice(1);
+        }
+
+        function editBudget(categoryId, categoryName, currentAmount) {
+            document.getElementById('budgetCategoryId').value = categoryId;
+            document.getElementById('budgetCategoryName').textContent = categoryName;
+            document.getElementById('budgetAmount').value = currentAmount;
+            document.getElementById('budgetModal').classList.add('active');
+        }
+
+        async function saveBudget(event) {
+            event.preventDefault();
+
+            const categoryId = parseInt(document.getElementById('budgetCategoryId').value);
+            const allocated = parseFloat(document.getElementById('budgetAmount').value);
+
+            const budget = {
+                category_id: categoryId,
+                month: formatMonthForAPI(currentMonth) + '-01T00:00:00Z',
+                allocated: allocated,
+                spent: 0,
+                available: allocated,
+                rollover: 0
+            };
+
+            try {
+                const response = await fetch('/api/budgets', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(budget)
+                });
+
+                if (!response.ok) {
+                    throw new Error('Failed to save budget');
+                }
+
+                closeModal('budgetModal');
+                loadBudgets();
+                alert('Бюджет успешно сохранён!');
+            } catch (error) {
+                console.error('Error saving budget:', error);
+                alert('Не удалось сохранить бюджет');
+            }
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+
+        function formatCurrency(amount) {
+            return '₽' + Math.abs(amount || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+        }
+
+        function formatMonthForAPI(date) {
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            return `${year}-${month}`;
+        }
+
+        window.onclick = function(event) {
+            if (event.target.classList.contains('modal')) {
+                event.target.classList.remove('active');
+            }
+        }
+    </script>
+</body>
+</html>

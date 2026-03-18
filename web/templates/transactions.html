@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Транзакции - Финансовый Анализатор</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-logo">💰 Финансы</div>
+            <nav>
+                <ul class="sidebar-nav">
+                    <li><a href="/"><span class="icon">📊</span> Главная</a></li>
+                    <li><a href="/transactions" class="active"><span class="icon">💳</span> Транзакции</a></li>
+                    <li><a href="/budget"><span class="icon">📝</span> Бюджет</a></li>
+                    <li><a href="/ai"><span class="icon">🤖</span> AI Помощник</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <header class="page-header">
+                <h1 class="page-title">Транзакции</h1>
+                <p class="page-subtitle">Просмотр и управление всеми транзакциями</p>
+            </header>
+
+            <!-- Filters and Actions -->
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
+                    <div style="flex: 1; min-width: 300px;">
+                        <input type="text" class="form-input" id="searchInput" placeholder="Поиск транзакций..." onkeyup="filterTransactions()">
+                    </div>
+                    <button class="btn btn-primary" onclick="openAddTransactionModal()">+ Добавить транзакцию</button>
+                </div>
+            </div>
+
+            <!-- Transactions List -->
+            <div class="card">
+                <div id="transactionsList"></div>
+                <div id="loadingIndicator" style="text-align: center; padding: 40px; display: none;">
+                    <div class="loading" style="width: 40px; height: 40px; border-width: 4px; border-color: var(--primary); border-top-color: transparent; margin: 0 auto;"></div>
+                    <p style="margin-top: 16px; color: var(--text-secondary);">Загрузка транзакций...</p>
+                </div>
+            </div>
+        </main>
+
+        <!-- FAB -->
+        <button class="fab" onclick="openAddTransactionModal()">+</button>
+    </div>
+
+    <!-- Add Transaction Modal -->
+    <div id="transactionModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title">Добавить транзакцию</h2>
+                <button class="modal-close" onclick="closeModal('transactionModal')">&times;</button>
+            </div>
+            <form id="transactionForm" onsubmit="addTransaction(event)">
+                <div class="form-group">
+                    <label class="form-label">Тип</label>
+                    <select class="form-select" id="txType" required onchange="updateCategoryOptions()">
+                        <option value="expense">Расход</option>
+                        <option value="income">Доход</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Сумма</label>
+                    <input type="number" step="0.01" class="form-input" id="txAmount" required placeholder="0.00">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Описание</label>
+                    <input type="text" class="form-input" id="txDescription" required placeholder="например, Покупки в магазине">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Категория</label>
+                    <select class="form-select" id="txCategory" required></select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Счёт</label>
+                    <select class="form-select" id="txAccount" required></select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Дата</label>
+                    <input type="date" class="form-input" id="txDate" required>
+                </div>
+                <div style="display: flex; gap: 12px; margin-top: 24px;">
+                    <button type="submit" class="btn btn-primary" style="flex: 1;">Добавить</button>
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('transactionModal')">Отмена</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        let allTransactions = [];
+        let accounts = [];
+        let categories = [];
+
+        document.addEventListener('DOMContentLoaded', function() {
+            loadTransactions();
+            loadAccounts();
+            loadCategories();
+            setDefaultDate();
+        });
+
+        async function loadTransactions() {
+            const loadingIndicator = document.getElementById('loadingIndicator');
+            const transactionsList = document.getElementById('transactionsList');
+
+            loadingIndicator.style.display = 'block';
+            transactionsList.innerHTML = '';
+
+            try {
+                const response = await fetch('/api/transactions?limit=100');
+                allTransactions = await response.json();
+
+                loadingIndicator.style.display = 'none';
+                displayTransactions(allTransactions);
+            } catch (error) {
+                console.error('Error loading transactions:', error);
+                loadingIndicator.style.display = 'none';
+                transactionsList.innerHTML = '<p style="padding: 40px; text-align: center; color: var(--error);">Не удалось загрузить транзакции</p>';
+            }
+        }
+
+        function displayTransactions(transactions) {
+            const container = document.getElementById('transactionsList');
+
+            if (!transactions || transactions.length === 0) {
+                container.innerHTML = '<p style="padding: 40px; text-align: center; color: var(--text-secondary);">Транзакции не найдены</p>';
+                return;
+            }
+
+            container.innerHTML = transactions.map(tx => `
+                <div class="transaction-item" onclick="viewTransaction(${tx.id})">
+                    <div class="transaction-icon" style="background-color: ${tx.category_color};">${tx.category_icon}</div>
+                    <div class="transaction-details">
+                        <div class="transaction-description">${tx.description}</div>
+                        <div class="transaction-meta">${tx.category_name} • ${tx.account_name} • ${formatDate(tx.date)}</div>
+                    </div>
+                    <div class="transaction-amount ${tx.type}">${tx.type === 'income' ? '+' : '-'}${formatCurrency(tx.amount)}</div>
+                </div>
+            `).join('');
+        }
+
+        function filterTransactions() {
+            const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+
+            const filtered = allTransactions.filter(tx =>
+                tx.description.toLowerCase().includes(searchTerm) ||
+                tx.category_name.toLowerCase().includes(searchTerm) ||
+                tx.account_name.toLowerCase().includes(searchTerm)
+            );
+
+            displayTransactions(filtered);
+        }
+
+        function viewTransaction(id) {
+            alert('Детали транзакции ID: ' + id);
+        }
+
+        async function loadAccounts() {
+            try {
+                const response = await fetch('/api/accounts');
+                accounts = await response.json();
+                updateAccountSelect();
+            } catch (error) {
+                console.error('Error loading accounts:', error);
+            }
+        }
+
+        async function loadCategories() {
+            try {
+                const response = await fetch('/api/categories');
+                categories = await response.json();
+                updateCategoryOptions();
+            } catch (error) {
+                console.error('Error loading categories:', error);
+            }
+        }
+
+        async function addTransaction(event) {
+            event.preventDefault();
+
+            const transaction = {
+                type: document.getElementById('txType').value,
+                amount: parseFloat(document.getElementById('txAmount').value),
+                description: document.getElementById('txDescription').value,
+                category_id: parseInt(document.getElementById('txCategory').value),
+                account_id: parseInt(document.getElementById('txAccount').value),
+                date: new Date(document.getElementById('txDate').value + 'T12:00:00').toISOString(),
+                tags: []
+            };
+
+            try {
+                const response = await fetch('/api/transactions', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(transaction)
+                });
+
+                if (!response.ok) {
+                    throw new Error('Failed to add transaction');
+                }
+
+                closeModal('transactionModal');
+                document.getElementById('transactionForm').reset();
+                setDefaultDate();
+                loadTransactions();
+                alert('Транзакция успешно добавлена!');
+            } catch (error) {
+                console.error('Error adding transaction:', error);
+                alert('Не удалось добавить транзакцию');
+            }
+        }
+
+        function openAddTransactionModal() {
+            document.getElementById('transactionModal').classList.add('active');
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+
+        function updateCategoryOptions() {
+            const type = document.getElementById('txType').value;
+            const categorySelect = document.getElementById('txCategory');
+
+            const filteredCategories = categories.filter(c => c.type === type);
+
+            categorySelect.innerHTML = filteredCategories.map(cat =>
+                `<option value="${cat.id}">${cat.icon} ${cat.name}</option>`
+            ).join('');
+        }
+
+        function updateAccountSelect() {
+            const accountSelect = document.getElementById('txAccount');
+
+            accountSelect.innerHTML = accounts.map(acc =>
+                `<option value="${acc.id}">${acc.name} (₽${acc.balance.toFixed(2)})</option>`
+            ).join('');
+        }
+
+        function setDefaultDate() {
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('txDate').value = today;
+        }
+
+        function formatCurrency(amount) {
+            return '₽' + Math.abs(amount).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+        }
+
+        function formatDate(dateString) {
+            const date = new Date(dateString);
+            return date.toLocaleDateString('ru-RU', { month: 'short', day: 'numeric', year: 'numeric' });
+        }
+
+        window.onclick = function(event) {
+            if (event.target.classList.contains('modal')) {
+                event.target.classList.remove('active');
+            }
+        }
+    </script>
+</body>
+</html>

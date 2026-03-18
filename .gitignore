@@ -1,0 +1,43 @@
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+bin/
+dist/
+finance-analyzer
+finance-app
+server
+
+# Test binary
+*.test
+
+# Output
+*.out
+
+# Go workspace file
+go.work
+
+# Environment variables
+.env
+.env.example
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+
+# Project-specific
+app.txt
+SETUP_GUIDE.md
+DOCKER_GUIDE.md
+api-contract.yaml
+
+# Claude
+.claude/

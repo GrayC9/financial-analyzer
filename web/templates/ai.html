@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Помощник - Финансовый Анализатор</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-logo">💰 Финансы</div>
+            <nav>
+                <ul class="sidebar-nav">
+                    <li><a href="/"><span class="icon">📊</span> Главная</a></li>
+                    <li><a href="/transactions"><span class="icon">💳</span> Транзакции</a></li>
+                    <li><a href="/budget"><span class="icon">📝</span> Бюджет</a></li>
+                    <li><a href="/ai" class="active"><span class="icon">🤖</span> AI Помощник</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <header class="page-header">
+                <h1 class="page-title">🤖 AI Финансовый Помощник</h1>
+                <p class="page-subtitle">Общайтесь с Claude для получения персонализированных финансовых рекомендаций</p>
+            </header>
+
+            <!-- AI Insights Section -->
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title">💡 Последние рекомендации</h2>
+                    <button class="btn btn-primary" onclick="generateInsight()">Создать новый анализ</button>
+                </div>
+                <div id="aiInsights"></div>
+            </div>
+
+            <!-- Suggested Questions -->
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title">Примеры вопросов</h2>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 12px; padding: 0 0 12px 0;">
+                    <button class="btn btn-secondary" onclick="askQuestion('Сколько я потратил на продукты в этом месяце?')">
+                        Сколько на продукты?
+                    </button>
+                    <button class="btn btn-secondary" onclick="askQuestion('Какие мои главные категории расходов?')">
+                        Главные расходы?
+                    </button>
+                    <button class="btn btn-secondary" onclick="askQuestion('Не трачу ли я слишком много где-то?')">
+                        Проверить перерасходы?
+                    </button>
+                    <button class="btn btn-secondary" onclick="askQuestion('Как мне сэкономить больше денег?')">
+                        Как сэкономить?
+                    </button>
+                    <button class="btn btn-secondary" onclick="askQuestion('Какая тенденция моих расходов?')">
+                        Тенденция расходов?
+                    </button>
+                </div>
+            </div>
+
+            <!-- Chat Interface -->
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title">Чат с AI</h2>
+                </div>
+                <div class="chat-container">
+                    <div class="chat-messages" id="chatMessages">
+                        <div class="chat-message assistant">
+                            <div class="chat-message-avatar">AI</div>
+                            <div class="chat-message-content">
+                                Привет! Я ваш AI финансовый помощник на основе Claude. Я могу анализировать ваши траты, отвечать на вопросы о ваших финансах и давать персонализированные рекомендации. О чём вы хотите узнать?
+                            </div>
+                        </div>
+                    </div>
+                    <div class="chat-input-container">
+                        <input type="text" class="form-input chat-input" id="chatInput" placeholder="Задайте вопрос о ваших финансах..." onkeypress="handleChatKeyPress(event)">
+                        <button class="btn btn-primary" onclick="sendMessage()">Отправить</button>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            loadAIInsights();
+        });
+
+        async function loadAIInsights() {
+            try {
+                const response = await fetch('/api/ai/insights');
+                const insights = await response.json();
+
+                const container = document.getElementById('aiInsights');
+
+                if (!insights || insights.length === 0) {
+                    container.innerHTML = '<p style="padding: 20px; color: var(--text-secondary);">Рекомендации отсутствуют. Создайте первый AI анализ!</p>';
+                    return;
+                }
+
+                container.innerHTML = insights.map(insight => `
+                    <div style="padding: 16px; border-left: 4px solid ${getSeverityColor(insight.severity)}; background-color: var(--bg-secondary); border-radius: 8px; margin-bottom: 12px;">
+                        <div style="font-weight: 600; margin-bottom: 8px;">${insight.title}</div>
+                        <div style="color: var(--text-secondary); font-size: 14px; white-space: pre-wrap;">${insight.message}</div>
+                        <div style="margin-top: 8px; font-size: 12px; color: var(--text-secondary);">${formatDate(insight.created_at)}</div>
+                    </div>
+                `).join('');
+            } catch (error) {
+                console.error('Error loading AI insights:', error);
+            }
+        }
+
+        async function generateInsight() {
+            const button = event.target;
+            button.disabled = true;
+            button.innerHTML = '<span class="loading"></span> Создание...';
+
+            try {
+                const response = await fetch('/api/ai/analyze', {
+                    method: 'POST'
+                });
+
+                if (!response.ok) {
+                    throw new Error('Failed to generate insight');
+                }
+
+                await loadAIInsights();
+                button.innerHTML = 'Создать новый анализ';
+                button.disabled = false;
+            } catch (error) {
+                console.error('Error generating insight:', error);
+                alert('Не удалось создать анализ. Проверьте правильность ANTHROPIC_API_KEY в файле .env');
+                button.innerHTML = 'Создать новый анализ';
+                button.disabled = false;
+            }
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById('chatInput');
+            const message = input.value.trim();
+
+            if (!message) return;
+
+            addMessageToChat('user', message);
+            input.value = '';
+
+            const loadingId = addMessageToChat('assistant', '<span class="loading"></span> Думаю...');
+
+            try {
+                const response = await fetch('/api/ai/chat', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ message: message })
+                });
+
+                if (!response.ok) {
+                    throw new Error('Failed to get AI response');
+                }
+
+                const data = await response.json();
+
+                document.getElementById(loadingId).remove();
+                addMessageToChat('assistant', data.response);
+
+            } catch (error) {
+                console.error('Error sending message:', error);
+                document.getElementById(loadingId).remove();
+                addMessageToChat('assistant', 'Извините, произошла ошибка. Проверьте правильность ANTHROPIC_API_KEY в настройках.');
+            }
+        }
+
+        function addMessageToChat(role, content) {
+            const messagesContainer = document.getElementById('chatMessages');
+            const messageId = 'msg-' + Date.now();
+
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `chat-message ${role}`;
+            messageDiv.id = messageId;
+
+            messageDiv.innerHTML = `
+                <div class="chat-message-avatar">${role === 'user' ? 'Вы' : 'AI'}</div>
+                <div class="chat-message-content">${content}</div>
+            `;
+
+            messagesContainer.appendChild(messageDiv);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+
+            return messageId;
+        }
+
+        function handleChatKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        }
+
+        function askQuestion(question) {
+            document.getElementById('chatInput').value = question;
+            sendMessage();
+        }
+
+        function formatDate(dateString) {
+            const date = new Date(dateString);
+            return date.toLocaleDateString('ru-RU', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+        }
+
+        function getSeverityColor(severity) {
+            const colors = {
+                'info': '#3B82F6',
+                'warning': '#F59E0B',
+                'critical': '#EF4444'
+            };
+            return colors[severity] || colors.info;
+        }
+    </script>
+</body>
+</html>

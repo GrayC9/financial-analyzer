@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Главная - Финансовый Анализатор</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-logo">💰 Финансы</div>
+            <nav>
+                <ul class="sidebar-nav">
+                    <li><a href="/" class="active"><span class="icon">📊</span> Главная</a></li>
+                    <li><a href="/transactions"><span class="icon">💳</span> Транзакции</a></li>
+                    <li><a href="/budget"><span class="icon">📝</span> Бюджет</a></li>
+                    <li><a href="/ai"><span class="icon">🤖</span> AI Помощник</a></li>
+                </ul>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <header class="page-header">
+                <h1 class="page-title">Главная панель</h1>
+                <p class="page-subtitle">Обзор вашего финансового состояния</p>
+            </header>
+
+            <!-- Stats Grid -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-label">Общий баланс</div>
+                    <div class="stat-value" id="totalBalance">₽0.00</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Доход за месяц</div>
+                    <div class="stat-value positive" id="monthlyIncome">₽0.00</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Расходы за месяц</div>
+                    <div class="stat-value negative" id="monthlyExpenses">₽0.00</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Чистая экономия</div>
+                    <div class="stat-value" id="netSavings">₽0.00</div>
+                </div>
+            </div>
+
+            <!-- Charts Section -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 24px;">
+                <!-- Spending by Category -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title">Расходы по категориям</h2>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="categoryChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Income vs Expenses Trend -->
+                <div class="card">
+                    <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;">
+                        <h2 class="card-title">Доходы и расходы</h2>
+                        <div style="display: flex; gap: 8px;">
+                            <button class="btn btn-secondary timeframe-btn" data-months="1" onclick="loadTrendChart(1)">1M</button>
+                            <button class="btn btn-secondary timeframe-btn" data-months="3" onclick="loadTrendChart(3)">3M</button>
+                            <button class="btn btn-secondary timeframe-btn active" data-months="6" onclick="loadTrendChart(6)">6M</button>
+                            <button class="btn btn-secondary timeframe-btn" data-months="12" onclick="loadTrendChart(12)">1Y</button>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="trendChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Account Balances -->
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title">Счета</h2>
+                    <button class="btn btn-primary" onclick="openAddAccountModal()">+ Добавить счёт</button>
+                </div>
+                <div id="accountsList"></div>
+            </div>
+
+            <!-- Recent Transactions -->
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title">Последние транзакции</h2>
+                    <a href="/transactions" class="btn btn-secondary">Показать все</a>
+                </div>
+                <div id="recentTransactions"></div>
+            </div>
+
+            <!-- AI Insights -->
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title">💡 Рекомендации AI</h2>
+                    <button class="btn btn-primary" onclick="generateInsight()">Создать анализ</button>
+                </div>
+                <div id="aiInsights"></div>
+            </div>
+        </main>
+
+        <!-- FAB for quick add transaction -->
+        <button class="fab" onclick="openAddTransactionModal()">+</button>
+    </div>
+
+    <!-- Add Transaction Modal -->
+    <div id="transactionModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title">Добавить транзакцию</h2>
+                <button class="modal-close" onclick="closeModal('transactionModal')">&times;</button>
+            </div>
+            <form id="transactionForm" onsubmit="addTransaction(event)">
+                <div class="form-group">
+                    <label class="form-label">Тип</label>
+                    <select class="form-select" id="txType" required onchange="updateCategoryOptions()">
+                        <option value="expense">Расход</option>
+                        <option value="income">Доход</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Сумма</label>
+                    <input type="number" step="0.01" class="form-input" id="txAmount" required placeholder="0.00">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Описание</label>
+                    <input type="text" class="form-input" id="txDescription" required placeholder="например, Покупки в магазине">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Категория</label>
+                    <select class="form-select" id="txCategory" required></select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Счёт</label>
+                    <select class="form-select" id="txAccount" required></select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Дата</label>
+                    <input type="date" class="form-input" id="txDate" required>
+                </div>
+                <div style="display: flex; gap: 12px; margin-top: 24px;">
+                    <button type="submit" class="btn btn-primary" style="flex: 1;">Добавить</button>
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('transactionModal')">Отмена</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Add Account Modal -->
+    <div id="accountModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title">Добавить счёт</h2>
+                <button class="modal-close" onclick="closeModal('accountModal')">&times;</button>
+            </div>
+            <form id="accountForm" onsubmit="addAccount(event)">
+                <div class="form-group">
+                    <label class="form-label">Название счёта</label>
+                    <input type="text" class="form-input" id="accName" required placeholder="например, Основная карта">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Тип</label>
+                    <select class="form-select" id="accType" required>
+                        <option value="checking">Дебетовая карта</option>
+                        <option value="savings">Сберегательный</option>
+                        <option value="credit_card">Кредитная карта</option>
+                        <option value="cash">Наличные</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Начальный баланс</label>
+                    <input type="number" step="0.01" class="form-input" id="accBalance" required placeholder="0.00">
+                </div>
+                <div style="display: flex; gap: 12px; margin-top: 24px;">
+                    <button type="submit" class="btn btn-primary" style="flex: 1;">Добавить</button>
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('accountModal')">Отмена</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="/static/js/dashboard.js"></script>
+</body>
+</html>
